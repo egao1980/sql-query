@@ -204,3 +204,18 @@
   (ok (search "SELECT \"dept\", count(*) AS \"n\" FROM \"emp\""
               (%sql (select (columns :dept (label (count :*) :n)) (from :emp) (group-by :dept)))))
   (ok (search "(\"a\" + 1) AS \"a1\"" (%sql (select (columns (label (:+ :a 1) :a1)))))))
+
+(deftest connection-driver-wins-over-the-global-default
+  "*SQL-DIALECT* is ANSI after load (and the last USE-*-DIALECT afterwards);
+   a connection whose driver has a registered dialect must still get it."
+  (let ((custom (sql-query:make-ansi-dialect)))
+    (sql-query:register-sql-dialect :test-driver-2 custom)
+    (unwind-protect
+         (let ((sql-query:*sql-dialect* (sql-query:make-ansi-dialect)))
+           (ok (eq custom (sql-query:dialect-for-connection
+                           (make-instance '%driver-connection :driver :test-driver-2))))
+           (ok (eq sql-query:*sql-dialect*
+                   (sql-query:dialect-for-connection
+                    (make-instance '%driver-connection :driver :unregistered)))
+               "unregistered driver → *SQL-DIALECT*"))
+      (remhash :test-driver-2 sql-query:*sql-dialect-registry*))))
