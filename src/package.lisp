@@ -24,7 +24,7 @@
    #:update-statement
    #:delete-statement
    #:compound-select-statement
-   #:create-table-statement
+   #:create-table-statement #:create-table-table #:create-table-columns
    #:create-table-as-statement
    #:start-transaction-statement
    #:commit-statement
