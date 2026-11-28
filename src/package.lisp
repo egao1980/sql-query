@@ -223,7 +223,7 @@
    #:register-sql-extension #:find-sql-extension
    #:make-sql-extension #:list-sql-extensions
 
-   #:column-def-name #:column-def-type #:column-def-primary-key
+   #:column-def #:column-def-name #:column-def-type #:column-def-primary-key
    #:column-def-autoincrement #:column-def-not-null #:column-def-unique
    #:column-def-default #:column-def-generated #:column-def-generated-as
    #:column-def-stored
