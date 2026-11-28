@@ -497,3 +497,22 @@
     (%assert-contains sql "\"user-data\"" "." "= 1")
     (ok (search "\"u\"" sql))
     (ok (null (%params stmt)))))
+
+(defclass join-kind-test-dialect (ansi-dialect) ())
+
+(defmethod join-type-sql ((d join-kind-test-dialect) type)
+  (if (eq type :asof) "ASOF JOIN" (call-next-method)))
+
+(deftest dialect-join-kinds
+  (testing "MAKE-JOIN builds the built-in kinds"
+    (%assert-contains (%sql (select (columns :*) (from :a) (make-join :left :b (on (:= :a.id :b.id)))))
+                      "LEFT JOIN \"b\" ON"))
+  (testing "unknown kinds signal SQL-QUERY-ERROR"
+    (ok (signals (%sql (select (columns :*) (from :a) (make-join :sideways :b)))
+                 'sql-query-error)))
+  (testing "JOIN-TYPE-SQL is open per dialect"
+    (let ((d (make-instance 'join-kind-test-dialect)))
+      (ok (search "FROM \"a\" ASOF JOIN \"b\" ON"
+                  (compile-sql (select (columns :*) (from :a)
+                                       (make-join :asof :b (on (:>= :a.t :b.t))))
+                               :dialect d))))))

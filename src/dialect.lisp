@@ -584,17 +584,26 @@ when :value is omitted — it is not inlined into SQL."
       (emit-column-list dialect (distinct-on clause) stream ctx)
       (write-string ") " stream))))
 
+(defgeneric join-type-sql (dialect type)
+  (:documentation
+   "SQL keyword(s) for join TYPE (a keyword from MAKE-JOIN). Dialects add vendor
+    kinds (e.g. DuckDB :asof → \"ASOF JOIN\") by specializing on DIALECT; an
+    unknown TYPE signals SQL-QUERY-ERROR.")
+  (:method (dialect type)
+    (declare (ignore dialect))
+    (case type
+      (:inner "INNER JOIN")
+      (:left "LEFT JOIN")
+      (:right "RIGHT JOIN")
+      (:full "FULL OUTER JOIN")
+      (:cross "CROSS JOIN")
+      (otherwise (error 'sql-query-error :message (format nil "unknown join type ~s" type))))))
+
 (defgeneric emit-join (dialect join stream ctx)
   (:method (dialect join stream ctx)
     (when (join-natural join)
       (write-string "NATURAL " stream))
-    (write-string (ecase (join-type join)
-                    (:inner "INNER JOIN")
-                    (:left "LEFT JOIN")
-                    (:right "RIGHT JOIN")
-                    (:full "FULL OUTER JOIN")
-                    (:cross "CROSS JOIN"))
-                  stream)
+    (write-string (join-type-sql dialect (join-type join)) stream)
     (write-char #\Space stream)
     (emit-from-item dialect (join-table join) stream ctx (join-alias join))
     (when (join-tablesample join)
