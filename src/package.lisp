@@ -189,6 +189,7 @@
    #:sql-dialect #:ansi-dialect #:make-ansi-dialect #:use-ansi-dialect
    #:*sql-dialect* #:*sql-dialect-registry* #:register-sql-dialect
    #:dialect-for-connection
+   #:emit-select-extras
    #:dialect-param-style #:dialect-quote-char #:dialect-boolean
    #:dialect-type-sql #:dialect-autoincrement-pk #:dialect-autoincrement-suffix
    #:emit-sql #:emit-column-def #:emit-create-procedure #:emit-call

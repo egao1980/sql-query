@@ -174,3 +174,28 @@
                     (make-instance '%driver-connection :driver :unregistered)))
                "unknown driver → ANSI"))
       (remhash :test-driver sql-query:*sql-dialect-registry*))))
+
+(defclass %extras-dialect (sql-query:ansi-dialect) ())
+(defclass %qualify-clause (sql-query:sql-extension sql-query:sql-clause)
+  ((expr :initarg :expr :reader %qualify-expr)))
+
+(defmethod sql-query:emit-select-extras ((d %extras-dialect) stmt stream ctx)
+  (let ((q (find-if (lambda (c) (typep c '%qualify-clause)) (sql-query:statement-clauses stmt))))
+    (when q
+      (write-string " QUALIFY " stream)
+      (sql-query:emit-sql d (%qualify-expr q) stream ctx))))
+
+(deftest select-extras-hook-between-window-and-order-by
+  (let ((sql (%sql (select (columns :id)
+                           (from :t)
+                           (make-instance '%qualify-clause
+                                          :expr (sql-query:sql-raw "row_number() OVER w = 1"))
+                           (order-by :id))
+                   (make-instance '%extras-dialect))))
+    (ok (search "FROM \"t\" QUALIFY row_number() OVER w = 1 ORDER BY \"id\"" sql) sql))
+  (ng (search "QUALIFY" (%sql (select (columns :id) (from :t)))) "ANSI ignores the clause"))
+
+(deftest from-accepts-table-functions
+  (let ((sql (%sql (select (columns :*) (from (sql-func :generate-series 1 3) "g")))))
+    (ok (search "FROM generate_series(1, 3) AS \"g\"" sql) sql))
+  (ok (search "FROM \"users\"" (%sql (select (columns :*) (from :users)))) "plain tables unchanged"))
