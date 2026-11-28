@@ -267,9 +267,12 @@ the driver when :value is absent. :type encodes that payload."
 ;;; ---------------------------------------------------------------------------
 
 (defun columns (&rest items)
+  "Select-list items. :* is SELECT * (not a column named *)."
   (make-instance 'columns-clause
                  :items (mapcar (lambda (i)
-                                  (if (typep i 'sql-node) i (ensure-expr i)))
+                                  (cond ((eq i :*) (sql-raw "*"))
+                                        ((typep i 'sql-node) i)
+                                        (t (ensure-expr i))))
                                 items)))
 
 (defun from (table &rest args)
