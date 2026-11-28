@@ -328,6 +328,12 @@ when :value is omitted — it is not inlined into SQL."
      (when alias
        (write-string " AS " stream)
        (emit-ident dialect alias stream)))
+    ((typep item 'sql-node)
+     ;; Table functions (read_parquet(…), generate_series(…)) and raw SQL.
+     (emit-sql dialect item stream ctx)
+     (when alias
+       (write-string " AS " stream)
+       (emit-ident dialect alias stream)))
     (t
      (emit-ident dialect item stream)
      (when alias
@@ -634,6 +640,13 @@ when :value is omitted — it is not inlined into SQL."
     (write-string " RETURNING " stream)
     (emit-column-list dialect items stream ctx)))
 
+(defgeneric emit-select-extras (dialect stmt stream ctx)
+  (:documentation
+   "Emit vendor SELECT clauses between WINDOW and ORDER BY (e.g. DuckDB QUALIFY).
+    Extension clauses passed to SELECT are in (STATEMENT-CLAUSES STMT).")
+  (:method (dialect stmt stream ctx)
+    (declare (ignore dialect stmt stream ctx))))
+
 (defmethod emit-sql (dialect (stmt select-statement) stream ctx)
   (emit-with-cte dialect stmt stream ctx)
   (write-string "SELECT " stream)
@@ -671,6 +684,7 @@ when :value is omitted — it is not inlined into SQL."
                (emit-window-spec dialect (window-clause-spec wc) stream ctx)
                (write-char #\) stream)
                (when rest (write-string ", " stream)))))
+  (emit-select-extras dialect stmt stream ctx)
   (let ((o (%clause stmt 'order-by-clause)))
     (when o
       (write-string " ORDER BY " stream)

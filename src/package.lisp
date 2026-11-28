@@ -24,7 +24,7 @@
    #:update-statement
    #:delete-statement
    #:compound-select-statement
-   #:create-table-statement
+   #:create-table-statement #:create-table-table #:create-table-columns
    #:create-table-as-statement
    #:start-transaction-statement
    #:commit-statement
@@ -189,6 +189,7 @@
    #:sql-dialect #:ansi-dialect #:make-ansi-dialect #:use-ansi-dialect
    #:*sql-dialect* #:*sql-dialect-registry* #:register-sql-dialect
    #:dialect-for-connection
+   #:emit-select-extras
    #:dialect-param-style #:dialect-quote-char #:dialect-boolean
    #:dialect-type-sql #:dialect-autoincrement-pk #:dialect-autoincrement-suffix
    #:emit-sql #:emit-column-def #:emit-create-procedure #:emit-call
@@ -222,7 +223,7 @@
    #:register-sql-extension #:find-sql-extension
    #:make-sql-extension #:list-sql-extensions
 
-   #:column-def-name #:column-def-type #:column-def-primary-key
+   #:column-def #:column-def-name #:column-def-type #:column-def-primary-key
    #:column-def-autoincrement #:column-def-not-null #:column-def-unique
    #:column-def-default #:column-def-generated #:column-def-generated-as
    #:column-def-stored

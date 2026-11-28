@@ -1,9 +1,13 @@
 (in-package #:sql-query)
 
 (defmethod dialect-for-connection ((connection sql-protocol:sql-connection))
-  (or *sql-dialect*
-      (let ((driver (sql-protocol:connection-driver connection)))
+  "The dialect registered for CONNECTION's driver, else *SQL-DIALECT*, else ANSI.
+   The driver wins over the global default: *SQL-DIALECT* is ANSI after load
+   (or the last USE-*-DIALECT), which hid every registered dialect. Pass
+   :DIALECT to EXECUTE-QUERY to force one."
+  (or (let ((driver (sql-protocol:connection-driver connection)))
         (and driver (gethash driver *sql-dialect-registry*)))
+      *sql-dialect*
       (gethash :ansi *sql-dialect-registry*)
       (make-ansi-dialect)))
 
