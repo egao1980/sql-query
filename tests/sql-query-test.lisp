@@ -199,3 +199,8 @@
   (let ((sql (%sql (select (columns :*) (from (sql-func :generate-series 1 3) "g")))))
     (ok (search "FROM generate_series(1, 3) AS \"g\"" sql) sql))
   (ok (search "FROM \"users\"" (%sql (select (columns :*) (from :users)))) "plain tables unchanged"))
+
+(deftest label-aliases-select-items
+  (ok (search "SELECT \"dept\", count(*) AS \"n\" FROM \"emp\""
+              (%sql (select (columns :dept (label (count :*) :n)) (from :emp) (group-by :dept)))))
+  (ok (search "(\"a\" + 1) AS \"a1\"" (%sql (select (columns (label (:+ :a 1) :a1)))))))
