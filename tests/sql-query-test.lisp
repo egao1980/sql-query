@@ -158,3 +158,19 @@
     (ok (search "BEGIN" sql))
     (ok (search "END" sql))
     (ok (equal '(1) (%params stmt d)) "fragment ? still binds")))
+
+(defclass %driver-connection (sql-protocol:sql-connection) ())
+
+(deftest dialect-for-connection-uses-connection-driver
+  (let ((sql-query:*sql-dialect* nil)
+        (custom (sql-query:make-ansi-dialect)))
+    (sql-query:register-sql-dialect :test-driver custom)
+    (unwind-protect
+         (progn
+           (ok (eq custom (sql-query:dialect-for-connection
+                           (make-instance '%driver-connection :driver :test-driver))))
+           (ok (eq (gethash :ansi sql-query:*sql-dialect-registry*)
+                   (sql-query:dialect-for-connection
+                    (make-instance '%driver-connection :driver :unregistered)))
+               "unknown driver → ANSI"))
+      (remhash :test-driver sql-query:*sql-dialect-registry*))))
