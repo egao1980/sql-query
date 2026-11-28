@@ -219,3 +219,9 @@
                     (make-instance '%driver-connection :driver :unregistered)))
                "unregistered driver → *SQL-DIALECT*"))
       (remhash :test-driver-2 sql-query:*sql-dialect-registry*))))
+
+(deftest columns-star-is-select-star
+  "sql-query#19: (columns :*) emitted \"*\", a column named *."
+  (ok (search "SELECT * FROM \"t\"" (%sql (select (columns :*) (from :t)))))
+  (ok (search "SELECT *, \"id\" FROM" (%sql (select (columns :* :id) (from :t)))))
+  (ok (search "count(*)" (%sql (select (columns (count :*)) (from :t)))) "count(*) unchanged"))
