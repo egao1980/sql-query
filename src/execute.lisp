@@ -2,13 +2,10 @@
 
 (defmethod dialect-for-connection ((connection sql-protocol:sql-connection))
   (or *sql-dialect*
-      (let* ((raw (sql-protocol:raw-connection connection))
-             (driver (and raw
-                          (ignore-errors
-                            (funcall (find-symbol "CONNECTION-DRIVER-TYPE" :dbi) raw)))))
-        (or (and driver (gethash driver *sql-dialect-registry*))
-            (gethash :ansi *sql-dialect-registry*)
-            (make-ansi-dialect)))))
+      (let ((driver (sql-protocol:connection-driver connection)))
+        (and driver (gethash driver *sql-dialect-registry*)))
+      (gethash :ansi *sql-dialect-registry*)
+      (make-ansi-dialect)))
 
 (defun execute-query (connection statement &key dialect params)
   "Compile STATEMENT and execute on CONNECTION.

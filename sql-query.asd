@@ -1,9 +1,9 @@
 (defsystem "sql-query"
-  :version "0.2.0"
+  :version "0.2.1"
   :description "Composable CLOS SQL DSL for cl-stack — ANSI SQL builtin; vendor dialects are separate projects"
   :author "egao1980"
   :license "MIT"
-  :depends-on ("uiop" "sql-protocol")
+  :depends-on ("uiop" (:version "sql-protocol" "0.2.0"))
   :serial t
   :pathname "src"
   :components ((:file "package")
