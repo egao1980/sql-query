@@ -338,6 +338,12 @@ the driver when :value is absent. :type encodes that payload."
                                :on on-expr :using using-cols :natural natural
                                :tablesample ts)))
 
+(defun make-join (type table &rest rest)
+  "A join of TYPE (a keyword JOIN-TYPE-SQL knows: :inner :left :right :full
+   :cross, or a dialect kind) — REST as for JOIN (alias, ON expr, USING …).
+   Dialect packages build vendor joins (ASOF, POSITIONAL, …) with it."
+  (apply #'%join type table rest))
+
 (defun using (&rest columns)
   (make-instance 'using-clause :columns (mapcar #'ensure-expr columns)))
 

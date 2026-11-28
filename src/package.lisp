@@ -105,6 +105,7 @@
    #:where
    #:join #:left-join #:inner-join #:right-join #:full-join #:cross-join
    #:natural-join #:natural-left-join #:natural-right-join #:natural-full-join
+   #:make-join
    #:on #:using
    #:group-by #:having #:order-by
    #:limit #:offset
@@ -198,7 +199,8 @@
    #:emit-context #:emit-context-params #:emit-context-dialect
    #:emit-limit-offset #:emit-returning #:emit-for-update #:emit-distinct
    #:emit-insert-prefix #:emit-insert-extras #:emit-trigger-execute
-   #:emit-join #:emit-column-list
+   #:emit-join #:emit-column-list #:join-type-sql #:emit-from-item
+   #:join-clause #:join-type #:join-table #:join-alias #:join-on #:join-using #:join-natural
    #:emit-tablesample #:emit-table-like #:emit-lock-table #:emit-set-transaction
    ;; open dialect extension emit hooks
    #:emit-extension
