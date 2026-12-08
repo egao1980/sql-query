@@ -97,3 +97,15 @@
                      :for-each :row
                      :body (list (sql-fragment "UPDATE t SET n = n + 1"))))))
     (%assert-contains sql "CREATE TRIGGER" "BEFORE UPDATE" "FOR EACH ROW" "UPDATE")))
+
+;;; emit-string-literal hook (0.3.0)
+
+(defclass hex-string-dialect (ansi-dialect) ())
+
+(defmethod emit-string-literal ((d hex-string-dialect) string stream)
+  (format stream "X'~{~2,'0x~}'" (map 'list #'char-code string)))
+
+(deftest string-literal-hook
+  (ok (search "'it''s'" (compile-sql (select (columns (lit "it's"))) :dialect (make-ansi-dialect))))
+  (ok (search "X'6869'" (compile-sql (select (columns (lit "hi")))
+                                     :dialect (make-instance 'hex-string-dialect)))))
