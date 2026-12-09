@@ -192,6 +192,7 @@
    #:dialect-for-connection
    #:emit-select-extras
    #:dialect-param-style #:dialect-quote-char #:dialect-boolean
+   #:emit-string-literal
    #:dialect-type-sql #:dialect-autoincrement-pk #:dialect-autoincrement-suffix
    #:emit-sql #:emit-column-def #:emit-create-procedure #:emit-call
    #:emit-ident #:ident-string #:emit-placeholder #:push-param

@@ -39,6 +39,17 @@ TYPE/OP/FUNC registries hold extension adapters (register-sql-type/op/func)."))
   (:method ((dialect sql-dialect) value)
     (if value "TRUE" "FALSE")))
 
+(defgeneric emit-string-literal (dialect string stream)
+  (:documentation "Write STRING as a quoted SQL string literal. Default: ANSI
+'…' with ' doubled. Dialects where backslash escapes (MySQL) specialize.")
+  (:method (dialect string stream)
+    (declare (ignore dialect))
+    (write-char #\' stream)
+    (loop for c across string
+          do (when (char= c #\') (write-char #\' stream))
+             (write-char c stream))
+    (write-char #\' stream)))
+
 (defgeneric dialect-type-sql (dialect type-spec)
   (:documentation "Render a column type spec to SQL text (ANSI defaults + registry).")
   (:method ((dialect sql-dialect) type-spec)
@@ -162,12 +173,7 @@ NIL → NULL, T → TRUE, :FALSE → FALSE, numbers/strings/chars as SQL literal
     ((integerp value) (format stream "~d" value))
     ((floatp value)
      (write-string (string-trim "( )" (format nil "~f" value)) stream))
-    ((stringp value)
-     (write-char #\' stream)
-     (loop for c across value
-           do (when (char= c #\') (write-char #\' stream))
-              (write-char c stream))
-     (write-char #\' stream))
+    ((stringp value) (emit-string-literal dialect value stream))
     ((characterp value)
      (emit-sql-literal dialect (string value) stream))
     ((and (vectorp value) (not (stringp value)))

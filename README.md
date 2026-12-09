@@ -47,6 +47,7 @@ Vendor dialects add non-standard AST **without** editing core `typecase`s:
 | `emit-create-type-kind` | open `CREATE TYPE` kinds (`eql :enum`, `eql :base`, …) |
 | `emit-create-table-extra` | trailing `CREATE TABLE` bits (`INHERITS`, …) |
 | `emit-insert-prefix` / `emit-insert-extras` | `INSERT OR …` / `ON CONFLICT` hooks |
+| `emit-string-literal` | string literal quoting (MySQL escapes backslashes; 0.3.0) |
 | `emit-trigger-execute` | `EXECUTE FUNCTION` / `PROCEDURE` / body |
 | `for-share` / `for-update :strength` | row lock strengths |
 | `emit-extension` | family fallback for a dialect |
