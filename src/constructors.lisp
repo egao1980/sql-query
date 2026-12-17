@@ -441,15 +441,31 @@ the driver when :value is absent. :type encodes that payload."
   (make-instance 'offset-clause :count n))
 
 (defun sql-values (&rest cells)
-  "Single VALUES row. For multi-row, pass lists: (sql-values '(1 \"a\") '(2 \"b\"))."
-  (let ((rows (if (and cells (every #'listp cells) (not (typep (first cells) 'sql-node)))
+  "Single VALUES row. For multi-row, pass non-empty lists:
+(sql-values '(1 \"a\") '(2 \"b\")). A NIL cell is NULL, so (sql-values nil nil)
+is one row of two NULLs."
+  (let ((rows (if (and cells (every #'consp cells))
                   cells
                   (list cells))))
     (make-instance 'values-clause
                    :rows (mapcar (lambda (row)
-                                   (mapcar #'ensure-expr
-                                           (if (listp row) row (list row))))
+                                   (mapcar #'ensure-expr row))
                                  rows))))
+
+(defun sql-values-rows (&rest rows)
+  "VALUES with one row per element of ROWS (each a list of cells)."
+  (unless rows
+    (%err "sql-values-rows needs at least one row"))
+  (make-instance 'values-clause
+                 :rows (mapcar (lambda (row)
+                                 (check-type row list)
+                                 (mapcar #'ensure-expr row))
+                               rows)))
+
+(defun sql-values-row (&rest cells)
+  "One VALUES row of CELLS, whatever they hold: a list cell is an expression
+   form or a value, never a row. Use it when the cells come from data."
+  (make-instance 'values-clause :rows (list (mapcar #'ensure-expr cells))))
 
 (defun sql-set (&rest assignments)
   "Assignments are binary-op from :=, or (:col value) pairs."
@@ -527,8 +543,47 @@ the driver when :value is absent. :type encodes that payload."
 ;;; Statement constructors
 ;;; ---------------------------------------------------------------------------
 
+(defgeneric statement-clause-types (statement-class)
+  (:documentation "Clause types a statement of STATEMENT-CLASS (a symbol) can
+   emit, and as second value whether it also passes SQL-EXTENSION clauses to
+   its dialect hooks (EMIT-SELECT-EXTRAS, EMIT-INSERT-PREFIX / -EXTRAS).
+   First value :ANY: no check.")
+  (:method (statement-class)
+    (declare (ignore statement-class))
+    :any)
+  (:method ((statement-class (eql 'select-statement)))
+    (values '(with-cte-clause distinct-clause columns-clause from-clause join-clause
+              where-clause group-by-clause having-clause window-clause
+              order-by-clause limit-clause offset-clause for-update-clause)
+            t))
+  (:method ((statement-class (eql 'insert-statement)))
+    (values '(columns-clause values-clause select-source-clause default-values-clause
+              returning-clause)
+            t))
+  (:method ((statement-class (eql 'update-statement)))
+    (values '(set-clause where-clause returning-clause) nil))
+  (:method ((statement-class (eql 'delete-statement)))
+    (values '(where-clause returning-clause) nil)))
+
+(defun %check-clauses (statement-class clauses)
+  "CLAUSES without NILs; SQL-QUERY-ERROR for one STATEMENT-CLASS cannot emit
+   (it would vanish from the SQL)."
+  (multiple-value-bind (types extensions-p) (statement-clause-types statement-class)
+    (let ((clauses (remove nil clauses)))
+      (unless (eq types :any)
+        (dolist (c clauses)
+          (unless (or (some (lambda (type) (typep c type)) types)
+                      (and extensions-p (typep c 'sql-extension) (typep c 'sql-clause)))
+            (%err "~(~a~) cannot emit ~s~:[~; (select-list items go in COLUMNS)~]"
+                  (let ((name (symbol-name statement-class)))
+                    (substitute #\Space #\- (subseq name 0 (search "-STATEMENT" name))))
+                  c
+                  (and (eq statement-class 'select-statement) (typep c 'sql-expr))))))
+      clauses)))
+
 (defun select (&rest clauses)
-  (make-instance 'select-statement :clauses clauses))
+  (make-instance 'select-statement
+                 :clauses (%check-clauses 'select-statement clauses)))
 
 (defun %compound (op &rest selects)
   (make-instance 'compound-select-statement :op op :selects selects))
@@ -550,13 +605,16 @@ the driver when :value is absent. :type encodes that payload."
                        (make-instance 'select-source-clause :select c))
                       (t c)))
                   clauses)))
-    (make-instance 'insert-statement :table table :clauses normalized)))
+    (make-instance 'insert-statement :table table
+                                     :clauses (%check-clauses 'insert-statement normalized))))
 
 (defun update (table &rest clauses)
-  (make-instance 'update-statement :table table :clauses clauses))
+  (make-instance 'update-statement :table table
+                                   :clauses (%check-clauses 'update-statement clauses)))
 
 (defun delete-from (table &rest clauses)
-  (make-instance 'delete-statement :table table :clauses clauses))
+  (make-instance 'delete-statement :table table
+                                   :clauses (%check-clauses 'delete-statement clauses)))
 
 (defun create-table (table &rest args)
   "CREATE TABLE.

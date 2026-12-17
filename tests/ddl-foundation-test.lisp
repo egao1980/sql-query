@@ -23,12 +23,12 @@
                     "TEMPORARY VIEW" "WITH LOCAL CHECK OPTION"))
 
 (deftest ddl-alter-column-actions
-  (let ((sql (%sql (alter-table :t
-                     (set-default 0 :column :x)
-                     (drop-default :column :x)
-                     (set-not-null :column :x)
-                     (drop-not-null :column :x)
-                     (set-data-type :x :integer)))))
+  (let ((sql (%sql-all (alter-table :t
+                         (set-default 0 :column :x)
+                         (drop-default :column :x)
+                         (set-not-null :column :x)
+                         (drop-not-null :column :x)
+                         (set-data-type :x :integer)))))
     (%assert-contains sql
                       "ALTER TABLE" "ALTER COLUMN"
                       "SET DEFAULT" "DROP DEFAULT"
@@ -36,20 +36,20 @@
                       "SET DATA TYPE" "INTEGER")))
 
 (deftest ddl-alter-column-helper
-  (let ((sql (%sql (alter-table :t
-                     (alter-column :x (set-default 1) (set-not-null))
-                     (set-data-type :y :text)))))
+  (let ((sql (%sql-all (alter-table :t
+                         (alter-column :x (set-default 1) (set-not-null))
+                         (set-data-type :y :text)))))
     (%assert-contains sql "ALTER COLUMN" "SET DEFAULT" "SET NOT NULL"
                       "SET DATA TYPE")))
 
 (deftest ddl-alter-domain-actions
-  (let ((sql (%sql (alter-domain :posint
-                     (set-default 1)
-                     (drop-default)
-                     (set-not-null)
-                     (drop-not-null)
-                     (add-constraint (check (:> (col :value) 0) :name :chk))
-                     (drop-constraint :chk)))))
+  (let ((sql (%sql-all (alter-domain :posint
+                         (set-default 1)
+                         (drop-default)
+                         (set-not-null)
+                         (drop-not-null)
+                         (add-constraint (check (:> (col :value) 0) :name :chk))
+                         (drop-constraint :chk)))))
     (%assert-contains sql
                       "ALTER DOMAIN" "SET DEFAULT" "DROP DEFAULT"
                       "SET NOT NULL" "DROP NOT NULL"

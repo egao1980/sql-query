@@ -67,5 +67,6 @@
               (if replace-type
                   (append (%remove-clause result replace-type) (list c))
                   (append result (list c))))))
-    (setf (statement-clauses copy) result)
+    (setf (statement-clauses copy)
+          (%check-clauses (class-name (class-of copy)) result))
     copy))

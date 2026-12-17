@@ -14,11 +14,19 @@
 (defun execute-query (connection statement &key dialect params)
   "Compile STATEMENT and execute on CONNECTION.
 PARAMS when provided replaces the compiled bind list (which already includes
-bindparam :default values). Returns sql-protocol result."
-  (let ((d (or dialect (dialect-for-connection connection))))
-    (multiple-value-bind (sql compiled-params)
-        (compile-sql statement :dialect d)
-      (sql-protocol:execute connection sql (or params compiled-params)))))
+bindparam :default values). Returns sql-protocol result.
+A STATEMENT that runs as several statements (an ALTER with several actions on
+a dialect without the comma form) runs them in turn, closing each result but
+the last, which is returned. Wrap the call in WITH-TRANSACTION for
+all-or-nothing where the database has transactional DDL."
+  (let* ((d (or dialect (dialect-for-connection connection)))
+         (parts (compile-sql-statements statement :dialect d)))
+    (loop for ((sql compiled-params) . rest) on parts
+          for result = (sql-protocol:execute connection sql (or params compiled-params))
+          if rest
+            do (sql-protocol:close-result result)
+          else
+            return result)))
 
 (defun fetch-query (connection statement &key dialect params)
   "Execute STATEMENT and fetch one row (plist) or NIL."

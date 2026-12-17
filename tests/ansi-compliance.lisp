@@ -373,13 +373,13 @@
   (%assert-contains (%sql (sql-release-savepoint :sp1)) "RELEASE SAVEPOINT"))
 
 (deftest ansi-alter-table-actions
-  (let ((sql (%sql (alter-table :t
-                     (add-column :x :type :integer)
-                     (drop-column :y)
-                     (add-constraint (unique-key :x))
-                     (drop-constraint :uk)
-                     (rename-column :a :b)
-                     (rename-to :t2)))))
+  (let ((sql (%sql-all (alter-table :t
+                         (add-column :x :type :integer)
+                         (drop-column :y)
+                         (add-constraint (unique-key :x))
+                         (drop-constraint :uk)
+                         (rename-column :a :b)
+                         (rename-to :t2)))))
     (%assert-contains sql
                       "ALTER TABLE" "ADD COLUMN" "DROP COLUMN"
                       "ADD " "UNIQUE" "DROP CONSTRAINT"
@@ -419,10 +419,10 @@
     (%assert-contains drop "DROP TYPE" "IF EXISTS" "CASCADE")))
 
 (deftest ansi-alter-type-attributes
-  (let ((sql (%sql (alter-type :addr
-                               (add-attribute :zip :text)
-                               (drop-attribute :street)
-                               (rename-attribute :city :town)))))
+  (let ((sql (%sql-all (alter-type :addr
+                                   (add-attribute :zip :text)
+                                   (drop-attribute :street)
+                                   (rename-attribute :city :town)))))
     (%assert-contains sql "ALTER TYPE" "ADD ATTRIBUTE" "DROP ATTRIBUTE"
                       "RENAME ATTRIBUTE" "TO")))
 
