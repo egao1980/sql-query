@@ -71,7 +71,7 @@ TYPE/OP/FUNC registries hold extension adapters (register-sql-type/op/func)."))
          ((:date) "DATE")
          ((:time) "TIME")
          ((:numeric :decimal) "NUMERIC")
-         (otherwise (string-upcase (symbol-name type-spec)))))
+         (otherwise (%sql-type-text (string-upcase (symbol-name type-spec))))))
       ((and (consp type-spec) (eq (first type-spec) :varchar))
        (format nil "CHARACTER VARYING(~a)" (second type-spec)))
       ((and (consp type-spec) (eq (first type-spec) :char))
@@ -79,6 +79,19 @@ TYPE/OP/FUNC registries hold extension adapters (register-sql-type/op/func)."))
       ((and (consp type-spec) (member (first type-spec) '(:numeric :decimal)))
        (format nil "NUMERIC(~{~a~^,~})" (rest type-spec)))
       (t (%err "unsupported type spec ~s" type-spec)))))
+
+(defun %check-type-spec (type-spec)
+  "Caller text in a type spec cannot change the statement, in every dialect:
+   a string must read as a type name; lengths, precisions and scales are counts."
+  (cond
+    ((stringp type-spec) (%sql-type-text type-spec))
+    ((and (consp type-spec)
+          (member (first type-spec) '(:varchar :char :character :nvarchar :nchar
+                                      :numeric :decimal)))
+     (dolist (x (rest type-spec))
+       (unless (typep x '(integer 0))
+         (%err "type ~s: length / precision ~s is not a count" type-spec x)))))
+  type-spec)
 
 (defgeneric dialect-for-connection (connection)
   (:documentation "Infer sql-dialect from a sql-protocol connection/backend.")
@@ -92,6 +105,68 @@ TYPE/OP/FUNC registries hold extension adapters (register-sql-type/op/func)."))
   (ctypecase name
     (string name)
     (symbol (string-downcase (symbol-name name)))))
+
+(defun %ascii-letter-p (c)
+  (and (< (char-code c) 128) (or (alpha-char-p c) (char= c #\_))))
+
+(defun %sql-word (text what &key dots spaces)
+  "TEXT when it is a bare SQL word: ASCII letters, digits and _ (and . with DOTS,
+   space with SPACES), starting with a letter or _. Else SQL-QUERY-ERROR.
+   For caller text written unquoted: function names, privileges, LANGUAGE."
+  (unless (and (stringp text)
+               (plusp (length text))
+               (%ascii-letter-p (char text 0))
+               (every (lambda (c)
+                        (or (%ascii-letter-p c)
+                            (and (< (char-code c) 128) (digit-char-p c))
+                            (and dots (char= c #\.))
+                            (and spaces (char= c #\Space))))
+                      text))
+    (%err "~a ~s is not a bare SQL word (ASCII letters, digits, _~:[~;, .~]~:[~;, space~])"
+          what text dots spaces))
+  text)
+
+(defun %sql-type-text (text)
+  "TEXT when it reads as a type name: words (letters, digits, _ and .), each
+   optionally followed by (n[, n ...]) or [n]. Else SQL-QUERY-ERROR."
+  (let ((i 0)
+        (n (length text)))
+    (labels ((fail ()
+               (%err "type ~s is not a plain SQL type name; use a keyword type spec" text))
+             (skip-spaces ()
+               (loop while (and (< i n) (char= (char text i) #\Space)) do (incf i)))
+             (digits ()
+               (let ((start i))
+                 (loop while (and (< i n) (digit-char-p (char text i))) do (incf i))
+                 (> i start))))
+      (when (zerop n) (fail))
+      (loop while (< i n)
+            do (let ((c (char text i)))
+                 (cond
+                   ((char= c #\Space) (incf i))
+                   ((%ascii-letter-p c)
+                    (loop while (and (< i n)
+                                     (let ((c (char text i)))
+                                       (or (%ascii-letter-p c)
+                                           (and (< (char-code c) 128) (digit-char-p c))
+                                           (char= c #\.))))
+                          do (incf i)))
+                   ((char= c #\()
+                    (incf i)
+                    (loop (skip-spaces)
+                          (unless (digits) (fail))
+                          (skip-spaces)
+                          (cond ((>= i n) (fail))
+                                ((char= (char text i) #\,) (incf i))
+                                ((char= (char text i) #\)) (incf i) (return))
+                                (t (fail)))))
+                   ((char= c #\[)
+                    (incf i)
+                    (digits)
+                    (unless (and (< i n) (char= (char text i) #\])) (fail))
+                    (incf i))
+                   (t (fail)))))
+      text)))
 
 (defun emit-ident (dialect name stream)
   "Write NAME quoted with DIALECT's quote character, that character doubled.
@@ -192,6 +267,9 @@ NIL → NULL, T → TRUE, :FALSE → FALSE, numbers/strings/chars as SQL literal
     ((eq value :false) (write-string (dialect-boolean dialect nil) stream))
     ((integerp value) (format stream "~d" value))
     ((floatp value)
+     (when (or (/= value value)
+               (> (abs value) most-positive-long-float))
+       (%err "cannot emit non-finite float ~a as SQL literal — use bindparam" value))
      (write-string (string-trim "( )" (format nil "~f" value)) stream))
     ((stringp value)
      (when (find (code-char 0) value)
@@ -228,11 +306,13 @@ NIL → NULL, T → TRUE, :FALSE → FALSE, numbers/strings/chars as SQL literal
          stream))))
 
 (defmethod emit-sql (dialect (node between-op) stream ctx)
+  (write-char #\( stream)
   (emit-sql dialect (between-operand node) stream ctx)
   (write-string (if (between-not-p node) " NOT BETWEEN " " BETWEEN ") stream)
   (emit-sql dialect (between-low node) stream ctx)
   (write-string " AND " stream)
-  (emit-sql dialect (between-high node) stream ctx))
+  (emit-sql dialect (between-high node) stream ctx)
+  (write-char #\) stream))
 
 (defmethod emit-sql (dialect (node case-expr) stream ctx)
   (write-string "CASE" stream)
@@ -265,7 +345,7 @@ NIL → NULL, T → TRUE, :FALSE → FALSE, numbers/strings/chars as SQL literal
       (t
        (write-string (if def
                          (sql-func-sql-name def)
-                         (substitute #\_ #\- (ident-string name)))
+                         (%sql-word (substitute #\_ #\- (ident-string name)) "function name" :dots t))
                      stream)
        (write-char #\( stream)
        (loop for (a . rest) on (function-call-args node)
@@ -386,20 +466,24 @@ when :value is omitted — it is not inlined into SQL."
       (write-char #\) stream))))
 
 (defmethod emit-sql (dialect (node is-distinct-from-op) stream ctx)
+  (write-char #\( stream)
   (emit-sql dialect (is-distinct-from-left node) stream ctx)
   (write-string (if (is-distinct-from-not-p node)
                     " IS NOT DISTINCT FROM "
                     " IS DISTINCT FROM ")
                 stream)
-  (emit-sql dialect (is-distinct-from-right node) stream ctx))
+  (emit-sql dialect (is-distinct-from-right node) stream ctx)
+  (write-char #\) stream))
 
 (defmethod emit-sql (dialect (node similar-to-op) stream ctx)
+  (write-char #\( stream)
   (emit-sql dialect (similar-to-left node) stream ctx)
   (write-string (if (similar-to-not-p node) " NOT SIMILAR TO " " SIMILAR TO ") stream)
   (emit-sql dialect (similar-to-pattern node) stream ctx)
   (when (similar-to-escape node)
     (write-string " ESCAPE " stream)
-    (emit-sql dialect (similar-to-escape node) stream ctx)))
+    (emit-sql dialect (similar-to-escape node) stream ctx))
+  (write-char #\) stream))
 
 (defmethod emit-sql (dialect (node quantified-op) stream ctx)
   (emit-sql dialect (quantified-op-left node) stream ctx)
@@ -419,9 +503,11 @@ when :value is omitted — it is not inlined into SQL."
   (write-char #\) stream))
 
 (defmethod emit-sql (dialect (node collate-expr) stream ctx)
+  (write-char #\( stream)
   (emit-sql dialect (collate-expr-of node) stream ctx)
   (write-string " COLLATE " stream)
-  (emit-ident dialect (collate-collation node) stream))
+  (emit-ident dialect (collate-collation node) stream)
+  (write-char #\) stream))
 
 (defmethod emit-sql (dialect (node nullif-expr) stream ctx)
   (write-string "NULLIF(" stream)
@@ -554,24 +640,28 @@ when :value is omitted — it is not inlined into SQL."
      ;; IN () is a syntax error: x IN () is false, x NOT IN () is true.
      (write-string (if (in-op-not-p node) "(1 = 1)" "(1 = 0)") stream))
     (t
+     (write-char #\( stream)
      (emit-sql dialect (in-op-left node) stream ctx)
      (write-string (if (in-op-not-p node) " NOT IN (" " IN (") stream)
      (loop for (v . rest) on (in-op-values node)
            do (emit-sql dialect v stream ctx)
               (when rest (write-string ", " stream)))
-     (write-char #\) stream))))
+     (write-string "))" stream))))
 
 (defmethod emit-sql (dialect (node like-op) stream ctx)
+  (write-char #\( stream)
   (emit-sql dialect (like-op-left node) stream ctx)
   (write-string (if (like-op-not-p node) " NOT LIKE " " LIKE ") stream)
   (emit-sql dialect (like-op-pattern node) stream ctx)
   (when (like-op-escape node)
     (write-string " ESCAPE " stream)
-    (emit-sql dialect (like-op-escape node) stream ctx)))
+    (emit-sql dialect (like-op-escape node) stream ctx))
+  (write-char #\) stream))
 
 (defmethod emit-sql (dialect (node is-null-op) stream ctx)
+  (write-char #\( stream)
   (emit-sql dialect (is-null-op-operand node) stream ctx)
-  (write-string (if (is-null-op-not-p node) " IS NOT NULL" " IS NULL") stream))
+  (write-string (if (is-null-op-not-p node) " IS NOT NULL)" " IS NULL)") stream))
 
 ;;; ---- clause helpers ----
 
@@ -1438,20 +1528,19 @@ when :value is omitted — it is not inlined into SQL."
 ;;; ---------------------------------------------------------------------------
 
 (defun %emit-privilege-list (privileges stream)
-  (cond
-    ((or (eq privileges t) (eq privileges :all))
-     (write-string "ALL PRIVILEGES" stream))
-    ((listp privileges)
-     (loop for (p . rest) on privileges
-           do (write-string (ctypecase p
-                              (string (string-upcase p))
-                              (symbol (string-upcase (symbol-name p))))
-                            stream)
-              (when rest (write-string ", " stream))))
-    (t (write-string (ctypecase privileges
-                       (string (string-upcase privileges))
-                       (symbol (string-upcase (symbol-name privileges))))
-                     stream))))
+  (flet ((privilege (p)
+           (%sql-word (ctypecase p
+                        (string (string-upcase p))
+                        (symbol (string-upcase (symbol-name p))))
+                      "privilege" :spaces t)))
+    (cond
+      ((or (eq privileges t) (eq privileges :all))
+       (write-string "ALL PRIVILEGES" stream))
+      ((listp privileges)
+       (loop for (p . rest) on privileges
+             do (write-string (privilege p) stream)
+                (when rest (write-string ", " stream))))
+      (t (write-string (privilege privileges) stream)))))
 
 (defun %emit-grant-on-kind (kind stream)
   (write-string (ecase kind
@@ -1528,9 +1617,10 @@ when :value is omitted — it is not inlined into SQL."
   (let ((lang (create-function-language stmt)))
     (when lang
       (write-string " LANGUAGE " stream)
-      (write-string (etypecase lang
-                      (string (string-upcase lang))
-                      (symbol (string-upcase (symbol-name lang))))
+      (write-string (%sql-word (etypecase lang
+                                 (string (string-upcase lang))
+                                 (symbol (string-upcase (symbol-name lang))))
+                               "language")
                     stream)))
   (when (create-function-deterministic stmt)
     (write-string " DETERMINISTIC" stream))
@@ -1824,8 +1914,10 @@ when :value is omitted — it is not inlined into SQL."
     (write-string " MODE" stream)
     (when (lock-table-nowait stmt) (write-string " NOWAIT" stream))
     (when (lock-table-wait stmt)
+      (unless (typep (lock-table-wait stmt) '(integer 0))
+        (%err "lock-table :wait ~s is not a count of seconds" (lock-table-wait stmt)))
       (write-string " WAIT " stream)
-      (princ (lock-table-wait stmt) stream))))
+      (format stream "~d" (lock-table-wait stmt)))))
 
 (defmethod emit-sql (dialect (stmt lock-table-statement) stream ctx)
   (emit-lock-table dialect stmt stream ctx))
@@ -1842,15 +1934,23 @@ when :value is omitted — it is not inlined into SQL."
     (t
      (write-string " (" stream)
      (let ((parts nil))
-       (when (create-collation-locale stmt)
-         (push (format nil "LOCALE = '~a'" (create-collation-locale stmt)) parts))
-       (when (create-collation-lc-collate stmt)
-         (push (format nil "LC_COLLATE = '~a'" (create-collation-lc-collate stmt)) parts))
-       (when (create-collation-lc-ctype stmt)
-         (push (format nil "LC_CTYPE = '~a'" (create-collation-lc-ctype stmt)) parts))
+       (flet ((setting (key value)
+                (push (format nil "~a = ~a" key
+                              (with-output-to-string (s)
+                                (emit-sql-literal dialect
+                                                  (if (symbolp value) (ident-string value) value)
+                                                  s)))
+                      parts)))
+         (when (create-collation-locale stmt)
+           (setting "LOCALE" (create-collation-locale stmt)))
+         (when (create-collation-lc-collate stmt)
+           (setting "LC_COLLATE" (create-collation-lc-collate stmt)))
+         (when (create-collation-lc-ctype stmt)
+           (setting "LC_CTYPE" (create-collation-lc-ctype stmt))))
        (when (create-collation-provider stmt)
          (push (format nil "PROVIDER = ~a"
-                       (ident-string (create-collation-provider stmt)))
+                       (%sql-word (ident-string (create-collation-provider stmt))
+                                  "collation provider"))
                parts))
        (when (create-collation-deterministic stmt)
          (push (format nil "DETERMINISTIC = ~a"

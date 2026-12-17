@@ -2,7 +2,7 @@
 
 Composable **CLOS** SQL DSL for [cl-stack](https://github.com/egao1980/cl-stack) — **SQLAlchemy Core** feature checklist (APIs stay Lisp).
 
-**Version / OCI:** `0.2.0` (`ghcr.io/egao1980/cl-systems/sql-query:0.2.0`).  
+**Version / OCI:** `0.5.0` (`ghcr.io/egao1980/cl-systems/sql-query:0.5.0`).  
 Nick: **`stack-sql-query`**. Brief: [sql.md](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/sql.md). Cookbook: [sql.md](https://github.com/egao1980/cl-stack/blob/main/docs/cookbooks/sql.md).
 
 | Project | Role |
@@ -42,6 +42,8 @@ Default compile dialect is **ANSI** (`?`, `CHARACTER VARYING`, `GENERATED … AS
 - `DELETE … RETURNING` is emitted through `emit-returning` (ANSI and MySQL refuse it).
 - An ALTER with several actions is never two statements in one string. A dialect with `dialect-combines-alter-actions-p` writes `ALTER TABLE t a1, a2`; others run one statement per action: `compile-sql` signals `sql-query-error`, `compile-sql-statements` returns `((sql params) …)`, `execute-query` runs them in turn. ALTER TYPE / ALTER DOMAIN always split.
 - Identifiers and string literals holding NUL signal `sql-query-error` (bind the value instead). Quoting vectors come from SQLAlchemy: `tests/fixtures/quoting-vectors.py`.
+- Caller text that is written unquoted must be a bare word, else `sql-query-error` (0.5.0): an unregistered function name (letters, digits, `_`, `.`), privileges, `LANGUAGE`, collation `PROVIDER`, INTERVAL fields. A string type spec must read as a type name (`"VARCHAR(10)"`, `"TIMESTAMP(3) WITH TIME ZONE"`, `"INTEGER[]"`); lengths and precisions in `(:varchar n)` / `(:numeric p s)` must be counts; `lock-table :wait` a count. Collation `LOCALE` / `LC_COLLATE` / `LC_CTYPE` are string literals. A non-finite float literal signals (bind it).
+- `BETWEEN`, `IN`, `LIKE`, `IS [NOT] NULL`, `IS [NOT] DISTINCT FROM`, `SIMILAR TO` and `COLLATE` are emitted in parentheses (0.5.0), so as an operand they keep their meaning: `("a" IS NULL) = ("b" IS NULL)`.
 - AST classes and readers dialect backends need (`values-clause`, `columns-items`, `in-op-left`, …) are exported.
 
 ## Dialect AST extension points
