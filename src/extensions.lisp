@@ -156,6 +156,7 @@ EMIT — (lambda (dialect node stream ctx)) optional full control."
       (%render-type-sql dialect def type-spec))))
 
 (defmethod dialect-type-sql :around ((dialect sql-dialect) type-spec)
+  (%check-type-spec type-spec)
   (or (registered-type-sql dialect type-spec)
       (call-next-method)))
 

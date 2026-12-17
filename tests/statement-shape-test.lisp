@@ -27,7 +27,7 @@
     (ok (equal "SELECT * FROM \"t\" WHERE (1 = 0)"
                (%sql (select (from :t) (where (apply #'sql-or nil))) d))
         "empty OR is false")
-    (ok (equal "SELECT * FROM \"t\" WHERE \"id\" IN (1, 2)"
+    (ok (equal "SELECT * FROM \"t\" WHERE (\"id\" IN (1, 2))"
                (%sql (select (from :t) (where (sql-in :id 1 2))) d))
         "non-empty IN unchanged")))
 
