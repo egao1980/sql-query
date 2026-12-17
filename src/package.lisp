@@ -244,6 +244,64 @@
    #:create-trigger-function #:create-trigger-function-args #:create-trigger-body
    #:drop-trigger-name #:drop-trigger-table #:drop-trigger-if-exists #:drop-trigger-cascade
 
-   #:compile-sql #:execute-query #:fetch-query #:fetch-all-query))
+   #:compile-sql #:execute-query #:fetch-query #:fetch-all-query
+   #:compile-sql-statements
+   #:statement-parts
+   #:dialect-combines-alter-actions-p
+
+   ;; AST classes and readers for dialect backends
+   #:statement-clause-types
+   #:sql-values-row
+   #:sql-values-rows
+   #:values-clause
+   #:values-rows
+   #:columns-clause
+   #:columns-items
+   #:from-clause
+   #:from-table
+   #:from-alias
+   #:where-clause
+   #:where-expr
+   #:group-by-clause
+   #:group-by-items
+   #:having-clause
+   #:having-expr
+   #:order-by-clause
+   #:order-by-items
+   #:limit-clause
+   #:offset-clause
+   #:distinct-clause
+   #:with-cte-clause
+   #:returning-clause
+   #:returning-items
+   #:literal
+   #:literal-value
+   #:typed-value-value
+   #:raw-sql
+   #:raw-sql-text
+   #:unary-op
+   #:unary-op-op
+   #:unary-op-operand
+   #:nary-op
+   #:nary-op-op
+   #:nary-op-operands
+   #:in-op
+   #:in-op-left
+   #:in-op-values
+   #:in-op-not-p
+   #:between-op
+   #:between-operand
+   #:between-low
+   #:between-high
+   #:between-not-p
+   #:like-op
+   #:like-op-left
+   #:like-op-pattern
+   #:is-null-op
+   #:is-null-op-operand
+   #:is-null-op-not-p
+   #:labeled-expr
+   #:labeled-expr-of
+   #:labeled-name))
 
 (in-package #:sql-query)

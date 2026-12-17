@@ -34,6 +34,16 @@ Same protocol/backend split as `sql-protocol` / `sql-backend-*`.
 
 Default compile dialect is **ANSI** (`?`, `CHARACTER VARYING`, `GENERATED … AS IDENTITY`). Load a dialect backend project to register `:sqlite3` / `:postgres` for `dialect-for-connection`.
 
+### Statement shape (0.4.0)
+
+- `(apply #'sql-in :id ids)` with no ids is `(1 = 0)`; `NOT IN ()` is `(1 = 1)`; `(apply #'sql-and nil)` is `(1 = 1)`, `(apply #'sql-or nil)` is `(1 = 0)`.
+- `(sql-values nil nil)` is one row of two NULLs. Several rows only when every argument is a non-empty list. From data, say which you mean: `sql-values-row` (one row, a list cell is an expression) or `sql-values-rows`.
+- `select`, `insert-into`, `update`, `delete-from` (and `merge-query`) signal `sql-query-error` for an argument the statement cannot emit, so nothing vanishes from the SQL: `(select (count :*) (from :t))` → put select-list items in `columns`. NIL arguments are skipped. SELECT and INSERT pass `sql-extension` clauses to their dialect hooks; UPDATE and DELETE have none. `statement-clause-types` lists what each takes.
+- `DELETE … RETURNING` is emitted through `emit-returning` (ANSI and MySQL refuse it).
+- An ALTER with several actions is never two statements in one string. A dialect with `dialect-combines-alter-actions-p` writes `ALTER TABLE t a1, a2`; others run one statement per action: `compile-sql` signals `sql-query-error`, `compile-sql-statements` returns `((sql params) …)`, `execute-query` runs them in turn. ALTER TYPE / ALTER DOMAIN always split.
+- Identifiers and string literals holding NUL signal `sql-query-error` (bind the value instead). Quoting vectors come from SQLAlchemy: `tests/fixtures/quoting-vectors.py`.
+- AST classes and readers dialect backends need (`values-clause`, `columns-items`, `in-op-left`, …) are exported.
+
 ## Dialect AST extension points
 
 Vendor dialects add non-standard AST **without** editing core `typecase`s:

@@ -94,8 +94,12 @@ TYPE/OP/FUNC registries hold extension adapters (register-sql-type/op/func)."))
     (symbol (string-downcase (symbol-name name)))))
 
 (defun emit-ident (dialect name stream)
+  "Write NAME quoted with DIALECT's quote character, that character doubled.
+   A NUL cannot be quoted (C APIs end the statement there): SQL-QUERY-ERROR."
   (let* ((q (dialect-quote-char dialect))
          (s (ident-string name)))
+    (when (find (code-char 0) s)
+      (%err "identifier ~s contains NUL" s))
     (write-char q stream)
     (loop for c across s
           do (if (char= c q)
@@ -111,6 +115,22 @@ TYPE/OP/FUNC registries hold extension adapters (register-sql-type/op/func)."))
 
 (defun push-param (ctx value)
   (vector-push-extend value (emit-context-params ctx)))
+
+(defgeneric dialect-combines-alter-actions-p (dialect)
+  (:documentation "True when DIALECT writes several ALTER TABLE actions as one
+   statement, comma-separated (PostgreSQL, MySQL). Default NIL (ANSI, SQLite:
+   one action per statement): STATEMENT-PARTS then splits them. ALTER TYPE and
+   ALTER DOMAIN are always split.")
+  (:method ((dialect sql-dialect)) nil))
+
+(defgeneric statement-parts (dialect statement)
+  (:documentation "The statements STATEMENT runs as on DIALECT, in order: a list
+   of one (STATEMENT) unless it is an ALTER with several actions that DIALECT
+   does not combine (DIALECT-COMBINES-ALTER-ACTIONS-P), then one per action.
+   COMPILE-SQL-STATEMENTS and EXECUTE-QUERY use it; dialects may specialize.")
+  (:method (dialect statement)
+    (declare (ignore dialect))
+    (list statement)))
 
 (defgeneric emit-sql (dialect node stream ctx)
   (:documentation "Write SQL for NODE to STREAM; accumulate params in CTX.
@@ -173,7 +193,10 @@ NIL → NULL, T → TRUE, :FALSE → FALSE, numbers/strings/chars as SQL literal
     ((integerp value) (format stream "~d" value))
     ((floatp value)
      (write-string (string-trim "( )" (format nil "~f" value)) stream))
-    ((stringp value) (emit-string-literal dialect value stream))
+    ((stringp value)
+     (when (find (code-char 0) value)
+       (%err "string literal contains NUL — use bindparam"))
+     (emit-string-literal dialect value stream))
     ((characterp value)
      (emit-sql-literal dialect (string value) stream))
     ((and (vectorp value) (not (stringp value)))
@@ -504,26 +527,39 @@ when :value is omitted — it is not inlined into SQL."
 
 (defmethod emit-sql (dialect (node nary-op) stream ctx)
   (let ((def (find-sql-op dialect (nary-op-op node))))
-    (if (and def (sql-op-emit-fn def))
-        (funcall (sql-op-emit-fn def) dialect node stream ctx)
-        (progn
-          (write-char #\( stream)
-          (loop for (op . rest) on (nary-op-operands node)
-                for first = t then nil
-                do (unless first
-                     (write-char #\Space stream)
-                     (%emit-op dialect (nary-op-op node) stream)
-                     (write-char #\Space stream))
-                do (emit-sql dialect op stream ctx))
-          (write-char #\) stream)))))
+    (cond
+      ((null (nary-op-operands node))
+       ;; (apply #'sql-and filters) with no filters: the operator's identity.
+       (write-string (case (nary-op-op node)
+                       (:and "(1 = 1)")
+                       (:or "(1 = 0)")
+                       (t (%err "~s needs at least one operand" (nary-op-op node))))
+                     stream))
+      ((and def (sql-op-emit-fn def))
+       (funcall (sql-op-emit-fn def) dialect node stream ctx))
+      (t
+       (write-char #\( stream)
+       (loop for (op . rest) on (nary-op-operands node)
+             for first = t then nil
+             do (unless first
+                  (write-char #\Space stream)
+                  (%emit-op dialect (nary-op-op node) stream)
+                  (write-char #\Space stream))
+             do (emit-sql dialect op stream ctx))
+       (write-char #\) stream)))))
 
 (defmethod emit-sql (dialect (node in-op) stream ctx)
-  (emit-sql dialect (in-op-left node) stream ctx)
-  (write-string (if (in-op-not-p node) " NOT IN (" " IN (") stream)
-  (loop for (v . rest) on (in-op-values node)
-        do (emit-sql dialect v stream ctx)
-           (when rest (write-string ", " stream)))
-  (write-char #\) stream))
+  (cond
+    ((null (in-op-values node))
+     ;; IN () is a syntax error: x IN () is false, x NOT IN () is true.
+     (write-string (if (in-op-not-p node) "(1 = 1)" "(1 = 0)") stream))
+    (t
+     (emit-sql dialect (in-op-left node) stream ctx)
+     (write-string (if (in-op-not-p node) " NOT IN (" " IN (") stream)
+     (loop for (v . rest) on (in-op-values node)
+           do (emit-sql dialect v stream ctx)
+              (when rest (write-string ", " stream)))
+     (write-char #\) stream))))
 
 (defmethod emit-sql (dialect (node like-op) stream ctx)
   (emit-sql dialect (like-op-left node) stream ctx)
@@ -800,7 +836,10 @@ when :value is omitted — it is not inlined into SQL."
   (let ((w (%clause stmt 'where-clause)))
     (when w
       (write-string " WHERE " stream)
-      (emit-sql dialect (where-expr w) stream ctx))))
+      (emit-sql dialect (where-expr w) stream ctx)))
+  (let ((ret (%clause stmt 'returning-clause)))
+    (when ret
+      (emit-returning dialect (returning-items ret) stream ctx))))
 
 (defgeneric emit-column-def (dialect col stream ctx)
   (:method ((dialect sql-dialect) col stream ctx)
@@ -1061,12 +1100,14 @@ when :value is omitted — it is not inlined into SQL."
            :message (format nil "unsupported ALTER TABLE action ~s" action))))
 
 (defmethod emit-sql (dialect (stmt alter-table-statement) stream ctx)
+  ;; Several actions reach here only when the dialect combines them
+  ;; (STATEMENT-PARTS splits them otherwise): ALTER TABLE t a1, a2.
+  (write-string "ALTER TABLE " stream)
+  (emit-ident dialect (alter-table-table stmt) stream)
+  (write-char #\Space stream)
   (loop for (action . rest) on (alter-table-actions stmt)
-        do (write-string "ALTER TABLE " stream)
-           (emit-ident dialect (alter-table-table stmt) stream)
-           (write-char #\Space stream)
-           (emit-alter-table-action dialect action stream ctx)
-           (when rest (write-string "; " stream))))
+        do (emit-alter-table-action dialect action stream ctx)
+           (when rest (write-string ", " stream))))
 
 (defmethod emit-sql (dialect (stmt values-selectable) stream ctx)
   (write-string "VALUES " stream)
@@ -1303,12 +1344,12 @@ when :value is omitted — it is not inlined into SQL."
            :message "ALTER TYPE … ADD VALUE is not ANSI SQL — use sql-query-postgres")))
 
 (defmethod emit-sql (dialect (stmt alter-type-statement) stream ctx)
+  (write-string "ALTER TYPE " stream)
+  (emit-ident dialect (alter-type-name stmt) stream)
+  (write-char #\Space stream)
   (loop for (action . rest) on (alter-type-actions stmt)
-        do (write-string "ALTER TYPE " stream)
-           (emit-ident dialect (alter-type-name stmt) stream)
-           (write-char #\Space stream)
-           (emit-alter-type-action dialect action stream ctx)
-           (when rest (write-string "; " stream))))
+        do (emit-alter-type-action dialect action stream ctx)
+           (when rest (write-string ", " stream))))
 
 (defmethod emit-sql (dialect (stmt create-domain-statement) stream ctx)
   (write-string "CREATE DOMAIN " stream)
@@ -1385,12 +1426,12 @@ when :value is omitted — it is not inlined into SQL."
            :message (format nil "unsupported ALTER DOMAIN action ~s" action))))
 
 (defmethod emit-sql (dialect (stmt alter-domain-statement) stream ctx)
+  (write-string "ALTER DOMAIN " stream)
+  (emit-ident dialect (alter-domain-name stmt) stream)
+  (write-char #\Space stream)
   (loop for (action . rest) on (alter-domain-actions stmt)
-        do (write-string "ALTER DOMAIN " stream)
-           (emit-ident dialect (alter-domain-name stmt) stream)
-           (write-char #\Space stream)
-           (emit-alter-domain-action dialect action stream ctx)
-           (when rest (write-string "; " stream))))
+        do (emit-alter-domain-action dialect action stream ctx)
+           (when rest (write-string ", " stream))))
 
 ;;; ---------------------------------------------------------------------------
 ;;; CAST / FUNCTION / TRIGGER / GRANT / COMMENT

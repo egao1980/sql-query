@@ -1,5 +1,5 @@
 (defsystem "sql-query"
-  :version "0.3.0"
+  :version "0.4.0"
   :description "Composable CLOS SQL DSL for cl-stack — ANSI SQL builtin; vendor dialects are separate projects"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -32,7 +32,8 @@
                (:file "ddl-foundation-test")
                (:file "procedure-test")
                (:file "expr-txn-gap-test")
-               (:file "ansi-gap-rest-test"))
+               (:file "ansi-gap-rest-test")
+               (:file "statement-shape-test"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))

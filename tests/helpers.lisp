@@ -11,6 +11,10 @@
 (defun %params (stmt &optional (dialect (make-ansi-dialect)))
   (second (%compile stmt dialect)))
 
+(defun %sql-all (stmt &optional (dialect (make-ansi-dialect)))
+  "Every statement STMT runs as, one per line."
+  (format nil "~{~a~^~%~}" (mapcar #'first (compile-sql-statements stmt :dialect dialect))))
+
 (defun %norm (sql)
   "Uppercase + collapse whitespace for substring checks."
   (with-output-to-string (o)
