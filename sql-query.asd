@@ -20,7 +20,8 @@
   :in-order-to ((test-op (test-op "sql-query/tests"))))
 
 (defsystem "sql-query/tests"
-  :depends-on ("sql-query" "rove")
+  :depends-on ("sql-query" (:version "rove" "0.15.1")
+               (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
